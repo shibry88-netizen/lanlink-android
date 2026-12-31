@@ -87,7 +87,7 @@ class ChannelSwitcher {
     }
 
     companion object {
-        fun shouldRender(key: Pair<Long, Int>, seen: MutableList<Pair<Long, Int>>): Boolean {
+        fun shouldRender(key: Triple<Long, Int, Int>, seen: MutableList<Triple<Long, Int, Int>>): Boolean {
             if (seen.contains(key)) return false
             seen.add(key)
             if (seen.size > 256) seen.removeAt(0)

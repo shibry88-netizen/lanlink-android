@@ -352,7 +352,8 @@ class DtlsSrtpChannel(
     private val videoNack = NackTracker(1)
     private val audioNack = NackTracker(1)
     private val outVideoNack = java.util.Collections.synchronizedList(mutableListOf<Int>())
-    private val seenFrames = mutableListOf<Pair<Long, Int>>()
+    // 去重键：(RTP 时间戳, SSRC, 该时间戳内的 NALU 序号)，同一帧的 SPS/PPS/IDR 共享时间戳
+    private val seenFrames = mutableListOf<Triple<Long, Int, Int>>()
     private val socket = DatagramSocket(localMediaPort).apply { soTimeout = 200 }
     private var remote: InetAddress? = null
     private var remotePort = 0
@@ -485,6 +486,8 @@ class DtlsSrtpChannel(
         Thread({
             val buf = ByteArray(65535)
             var lastFbMs = 0L
+            var lastVideoTs = -1L
+            var naluIdxInTs = 0
             while (running) {
                 try {
                     val pkt = DatagramPacket(buf, buf.size)
@@ -504,8 +507,13 @@ class DtlsSrtpChannel(
                     if (nacks.isNotEmpty()) synchronized(outVideoNack) { outVideoNack.addAll(nacks) }
                     val nalu = reassembler.push(rtp.copyOfRange(off, rtp.size), hdr.seq) ?: continue
                     val frame = byteArrayOf(0, 0, 0, 1) + nalu
+                    val naluIdx = if (hdr.timestamp == lastVideoTs) {
+                        naluIdxInTs += 1; naluIdxInTs
+                    } else {
+                        lastVideoTs = hdr.timestamp; naluIdxInTs = 0; 0
+                    }
                     val shouldRender = synchronized(seenFrames) {
-                        ChannelSwitcher.shouldRender(Pair(hdr.timestamp, VIDEO_SSRC), seenFrames)
+                        ChannelSwitcher.shouldRender(Triple(hdr.timestamp, VIDEO_SSRC, naluIdx), seenFrames)
                     }
                     if (!shouldRender) continue
                     onFrame(frame)

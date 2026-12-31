@@ -74,14 +74,14 @@ class H264Decoder(
         if (nalus.isEmpty()) return
         val c = codec ?: return
         synchronized(lock) {
-            if (!csdSent) {
-                for (n in nalus) {
-                    when (n[0].toInt() and 0x1F) {
-                        7 -> pending.addLast(FrameItem(n.copyOf(), true))
-                        8 -> pending.addLast(FrameItem(n.copyOf(), true))
-                    }
+            // SPS/PPS 可能作为独立帧到达（每个 NALU 一帧），始终按 CODEC_CONFIG 入队，
+            // 不因 csdSent 已置位而丢弃后续 PPS 或关键帧前的参数集更新。
+            for (n in nalus) {
+                val type = n[0].toInt() and 0x1F
+                if (type == 7 || type == 8) {
+                    pending.addLast(FrameItem(n.copyOf(), true))
+                    csdSent = true
                 }
-                if (pending.any { it.codecConfig }) csdSent = true
             }
             val isKeyframe = nalus.any { (it[0].toInt() and 0x1F) == 5 }
             if (isKeyframe || csdSent) {
