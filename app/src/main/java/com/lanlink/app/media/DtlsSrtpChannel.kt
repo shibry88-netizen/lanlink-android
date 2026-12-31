@@ -341,7 +341,10 @@ class DtlsSrtpChannel(
     }
 
     private val dtlsKeys = deriveDtlsKeys(shared, salt, isClient)
-    private val srtp = SrtpContext(deriveSrtpKeys(shared, salt, isClient))
+    private val srtpKeys = deriveSrtpKeys(shared, salt, isClient)
+    // 视频与音频各自独立的 SRTP ROC/重放状态（RFC 3711 按 SSRC 维护）
+    private val videoSrtp = SrtpContext(srtpKeys)
+    private val audioSrtp = SrtpContext(srtpKeys)
     private val dtlsReplay = ReplayWindow()
     private val reassembler = NaluReassembler()
     private val videoRtx = RtxCache()
@@ -435,7 +438,8 @@ class DtlsSrtpChannel(
 
     private fun sendEncryptedRtp(rtp: ByteArray) {
         val dest = remote ?: return
-        val srtpPacket = srtp.protect(rtp)
+        val ctx = if ((rtp[1].toInt() and 0x7F) == RTP_PT_OPUS) audioSrtp else videoSrtp
+        val srtpPacket = ctx.protect(rtp)
         val record = dtlsSeal(RECORD_APPLICATION, 0, txSeq, srtpPacket, dtlsKeys)
         txSeq++
         socket.send(DatagramPacket(record, record.size, dest, remotePort))
@@ -488,7 +492,8 @@ class DtlsSrtpChannel(
                     val now = System.currentTimeMillis()
                     val inner = dtlsOpen(pkt.data.copyOfRange(pkt.offset, pkt.offset + pkt.length),
                         0, dtlsKeys, dtlsReplay) ?: continue
-                    val rtp = srtp.unprotect(inner) ?: continue
+                    val ctx = if ((inner[1].toInt() and 0x7F) == RTP_PT_OPUS) audioSrtp else videoSrtp
+                    val rtp = ctx.unprotect(inner) ?: continue
                     val (hdr, off) = parseRtp(rtp)
                     if (hdr.payloadType == RTP_PT_OPUS) {
                         audioNack.onPacket(hdr.seq, now)
