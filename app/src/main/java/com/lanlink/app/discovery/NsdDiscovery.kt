@@ -1,0 +1,79 @@
+package com.lanlink.app.discovery
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import com.lanlink.app.protocol.DeviceInfo
+
+/**
+ * Android NSD 封装，与 Windows Rust 端 mDNS TXT 记录格式完全对应。
+ * 服务类型：_lanlink._udp.local.
+ */
+class NsdDiscovery(
+    context: Context,
+    private val onDevice: (DeviceInfo) -> Unit,
+    private val onError: (String) -> Unit = {},
+) {
+    private val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
+    private var discovering = false
+    private val resolveListener = object : NsdManager.ResolveListener {
+        override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+            onError("解析服务失败 (code=$errorCode)")
+        }
+
+        override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
+            val txt = serviceInfo.attributes?.mapValues { (_, v) ->
+                String(v ?: ByteArray(0), Charsets.UTF_8)
+            } ?: emptyMap()
+            val host = serviceInfo.host?.hostName ?: return
+            val device = DeviceInfo.fromTxt(txt, host, serviceInfo.port) ?: return
+            val ips = serviceInfo.host?.addresses?.map { it.hostAddress }?.filterNotNull() ?: emptyList()
+            onDevice(device.copy(ips = ips))
+        }
+    }
+
+    private val discoverListener = object : NsdManager.DiscoveryListener {
+        override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+            discovering = false
+            onError("启动发现失败 (code=$errorCode)")
+        }
+
+        override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
+            discovering = false
+            onError("停止发现失败 (code=$errorCode)")
+        }
+
+        override fun onDiscoveryStarted(serviceType: String) {
+            discovering = true
+        }
+
+        override fun onDiscoveryStopped(serviceType: String) {
+            discovering = false
+        }
+
+        override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+            if (serviceInfo.serviceType.contains(SERVICE_TYPE, ignoreCase = true)) {
+                nsd.resolveService(serviceInfo, resolveListener)
+            }
+        }
+
+        override fun onServiceLost(serviceInfo: NsdServiceInfo) {
+            onError("设备离线: ${serviceInfo.serviceName}")
+        }
+    }
+
+    fun start() {
+        if (discovering) return
+        nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discoverListener)
+    }
+
+    fun stop() {
+        if (!discovering) return
+        runCatching { nsd.stopServiceDiscovery(discoverListener) }
+        discovering = false
+    }
+
+    companion object {
+        const val SERVICE_TYPE = "_lanlink._udp.local."
+    }
+}

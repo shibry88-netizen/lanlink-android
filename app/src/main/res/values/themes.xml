@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.LanLink" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#121A1C</item>
+        <item name="android:navigationBarColor">#121A1C</item>
+        <item name="android:windowBackground">#121A1C</item>
+    </style>
+</resources>
