@@ -1,6 +1,7 @@
 package com.lanlink.app.media
 
 import android.media.MediaCodec
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Handler
 import android.os.HandlerThread
@@ -130,14 +131,13 @@ class H264Decoder(
 
     /** 查询设备是否支持硬件 AVC 解码（用于首启提示与统计）。 */
     fun isHardwareDecoder(): Boolean {
-        val count = MediaCodec.getCodecCount()
-        for (i in 0 until count) {
-            val info = try { MediaCodec.getCodecInfoAt(i) } catch (_: Exception) { continue }
-            if (!info.isHardwareAccelerated) continue
-            for (type in info.supportedTypes) {
-                if (type.equals("video/avc", ignoreCase = true)) return true
+        return try {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+                !info.isEncoder && info.isHardwareAccelerated &&
+                    info.supportedTypes.any { it.equals("video/avc", ignoreCase = true) }
             }
+        } catch (_: Exception) {
+            false
         }
-        return false
     }
 }

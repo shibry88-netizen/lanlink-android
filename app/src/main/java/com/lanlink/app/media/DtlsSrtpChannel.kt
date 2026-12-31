@@ -95,7 +95,7 @@ class DtlsSrtpChannel(
             for (i in 0..3) iv[i] = (iv[i].toInt() xor ((ssrc ushr (24 - 8 * i)) and 0xFF)).toByte()
             for (i in 0..5) {
                 val shift = 40 - 8 * i
-                iv[4 + i] = (iv[4 + i].toInt() xor ((packetIndex ushr shift) and 0xFF)).toByte()
+                iv[4 + i] = (iv[4 + i].toInt() xor ((packetIndex ushr shift) and 0xFFL).toInt()).toByte()
             }
             return iv
         }
@@ -135,7 +135,7 @@ class DtlsSrtpChannel(
             val epoch = ((packet[3].toInt() and 0xFF) shl 8) or (packet[4].toInt() and 0xFF)
             if (epoch != expectedEpoch) return null
             var seq = 0L
-            for (i in 0..5) seq = (seq shl 8) or (packet[5 + i].toInt() and 0xFF)
+            for (i in 0..5) seq = (seq shl 8) or (packet[5 + i].toLong() and 0xFFL)
             val bodyLen = ((packet[11].toInt() and 0xFF) shl 8) or (packet[12].toInt() and 0xFF)
             if (bodyLen < MAC_LEN || HEADER_LEN + bodyLen != packet.size) return null
             val ct = packet.copyOfRange(HEADER_LEN, packet.size - MAC_LEN)
@@ -208,12 +208,12 @@ class DtlsSrtpChannel(
         private var bitmap = 0L
         fun checkAndUpdate(seq: Long): Boolean {
             if (seq > maxSeq) {
-                val shift = (seq - maxSeq).coerceAtMost(64)
+                val shift = (seq - maxSeq).coerceAtMost(64).toInt()
                 bitmap = (bitmap shl shift) or 1L
                 maxSeq = seq
                 return true
             }
-            val diff = maxSeq - seq
+            val diff = (maxSeq - seq).coerceAtMost(64).toInt()
             if (diff >= 64 || (bitmap ushr diff) and 1L != 0L) return false
             bitmap = bitmap or (1L shl diff)
             return true
@@ -499,9 +499,10 @@ class DtlsSrtpChannel(
                     if (nacks.isNotEmpty()) synchronized(outVideoNack) { outVideoNack.addAll(nacks) }
                     val nalu = reassembler.push(rtp.copyOfRange(off, rtp.size), hdr.seq) ?: continue
                     val frame = byteArrayOf(0, 0, 0, 1) + nalu
-                    synchronized(seenFrames) {
-                        if (!ChannelSwitcher.shouldRender(Pair(hdr.timestamp, VIDEO_SSRC), seenFrames)) continue
+                    val shouldRender = synchronized(seenFrames) {
+                        ChannelSwitcher.shouldRender(Pair(hdr.timestamp, VIDEO_SSRC), seenFrames)
                     }
+                    if (!shouldRender) continue
                     onFrame(frame)
                     if (now - lastFbMs >= 100L) {
                         lastFbMs = now
@@ -530,7 +531,7 @@ class DtlsSrtpChannel(
         val pt = data[1].toInt() and 0x7F
         val seq = ((data[2].toInt() and 0xFF) shl 8) or (data[3].toInt() and 0xFF)
         var ts = 0L
-        for (i in 4..7) ts = (ts shl 8) or (data[i].toInt() and 0xFF)
+        for (i in 4..7) ts = (ts shl 8) or (data[i].toLong() and 0xFFL)
         var ssrc = 0
         for (i in 8..11) ssrc = (ssrc shl 8) or (data[i].toInt() and 0xFF)
         var off = 12 + csrc * 4

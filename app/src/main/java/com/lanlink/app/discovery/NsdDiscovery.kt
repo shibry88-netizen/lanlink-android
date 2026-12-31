@@ -25,9 +25,10 @@ class NsdDiscovery(
             val txt = serviceInfo.attributes?.mapValues { (_, v) ->
                 String(v ?: ByteArray(0), Charsets.UTF_8)
             } ?: emptyMap()
-            val host = serviceInfo.host?.hostName ?: return
-            val device = DeviceInfo.fromTxt(txt, host, serviceInfo.port) ?: return
-            val ips = serviceInfo.host?.addresses?.map { it.hostAddress }?.filterNotNull() ?: emptyList()
+            val host = serviceInfo.host ?: return
+            val hostName = host.hostName ?: host.hostAddress ?: return
+            val device = DeviceInfo.fromTxt(txt, hostName, serviceInfo.port) ?: return
+            val ips: List<String> = listOfNotNull(host.hostAddress)
             onDevice(device.copy(ips = ips))
         }
     }
