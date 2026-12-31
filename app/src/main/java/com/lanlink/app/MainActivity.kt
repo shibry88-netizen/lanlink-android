@@ -327,9 +327,9 @@ fun LanLinkScreen() {
     }
 }
 
-private fun readByteArray(obj: JSONObject, key: String): ByteArray? {
-    val arr = obj.optJSONArray(key) ?: return null
-    return ByteArray(arr.length()) { i -> arr.optInt(i).toByte() }
+private fun readByteArray(obj: Map<String, Any?>, key: String): ByteArray? {
+    val list = obj[key] as? List<*> ?: return null
+    return ByteArray(list.size) { i -> ((list[i] as? Number)?.toInt() ?: 0).toByte() }
 }
 
 private fun startHandshake(device: DeviceInfo, pin: String, onResult: (Result<MediaStartInfo>) -> Unit) {

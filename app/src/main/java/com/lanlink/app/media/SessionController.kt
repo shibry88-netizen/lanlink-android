@@ -114,7 +114,7 @@ class SessionController(
                     val env = decoded.envelope
                     when (env.kind) {
                         "media_feedback" -> {
-                            val fb = MediaFeedback.fromJson(env.payload)
+                            val fb = MediaFeedback.fromMap(env.payload)
                             val ch = if (fb.channelId == standby.channelId) standby else primary
                             ch.handleFeedback(fb)
                         }

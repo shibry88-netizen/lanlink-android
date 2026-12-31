@@ -40,6 +40,20 @@ data class MediaFeedback(
     }
 
     companion object {
+        /** 解析来自 WireCodec 信封（SortedMap 形式）的反馈负载，与 Rust `MediaFeedback::from_json` 对应。 */
+        fun fromMap(map: Map<String, Any?>): MediaFeedback = MediaFeedback(
+            isAudio = map["kind"]?.toString() == "audio",
+            nackSeqs = (map["nack_seqs"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList(),
+            rttMs = (map["rtt_ms"] as? Number)?.toInt() ?: 0,
+            jitterMs = (map["jitter_ms"] as? Number)?.toInt() ?: 0,
+            lossRatio = (map["loss_ratio"] as? Number)?.toDouble() ?: 0.0,
+            freezeCount = (map["freeze_count"] as? Number)?.toInt() ?: 0,
+            renderedFps = (map["rendered_fps"] as? Number)?.toInt() ?: 0,
+            bweBps = (map["bwe_bps"] as? Number)?.toLong() ?: 0,
+            decodeMs = (map["decode_ms"] as? Number)?.toInt() ?: 0,
+            channelId = (map["channel_id"] as? Number)?.toInt() ?: 0,
+        )
+
         fun fromJson(obj: JSONObject): MediaFeedback = MediaFeedback(
             isAudio = obj.optString("kind") == "audio",
             nackSeqs = obj.optJSONArray("nack_seqs")?.let { arr ->
