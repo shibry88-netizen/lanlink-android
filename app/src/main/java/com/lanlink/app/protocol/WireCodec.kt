@@ -3,6 +3,8 @@ package com.lanlink.app.protocol
 import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets
+import java.util.SortedMap
+import java.util.TreeMap
 
 /**
  * 与 Rust `lanlink_core::FrameCodec` 字节级一致的控制帧编解码。

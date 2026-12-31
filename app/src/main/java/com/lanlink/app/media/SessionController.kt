@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.net.InetAddress
 import java.net.Socket
 import java.util.Collections
+import java.util.TreeMap
 
 /**
  * Android 会话控制器：主备双 DTLS/SRTP 通道 + RTX/NACK + 弱网判定 + 恢复确认门控。
@@ -148,10 +149,9 @@ class SessionController(
             switcher.tick(now)
             if (now - lastFbMs >= 100L) {
                 lastFbMs = now
-                val fb = primary.pollVideoFeedback(rttMs, jitterMs, renderedFps, decodeMs)
-                fb.lossRatio = lossRatio
-                fb.bweBps = bweBps
-                fb.freezeCount = freezeCount
+                val fb = primary.pollVideoFeedback(rttMs, jitterMs, renderedFps, decodeMs).copy(
+                    lossRatio = lossRatio, bweBps = bweBps, freezeCount = freezeCount,
+                )
                 val obj = JSONObject().apply {
                     put("kind", "video")
                     put("nack_seqs", org.json.JSONArray(fb.nackSeqs))
