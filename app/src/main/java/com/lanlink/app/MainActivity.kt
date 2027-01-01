@@ -2,6 +2,8 @@ package com.lanlink.app
 
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
@@ -76,6 +78,7 @@ private val Accent = Color(0xFFF2A93B)
 private val TextColor = Color(0xFFEDEFF3)
 private val Muted = Color(0xFF9AB0B6)
 private val OkColor = Color(0xFF66D9A0)
+const val APP_VERSION = "1.0.2"
 
 private data class MediaStartInfo(
     val shared: ByteArray,
@@ -140,14 +143,18 @@ fun LanLinkScreen() {
     var activeLevel by remember { mutableStateOf(3) }
     var preferredLevel by remember { mutableStateOf(3) }
 
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val discovery = remember {
         NsdDiscovery(context,
             onDevice = { info ->
-                val idx = devices.indexOfFirst { it.deviceId == info.deviceId }
-                if (idx >= 0) devices[idx] = info else devices.add(info)
-                status = "已发现 ${devices.size} 台设备"
+                // NSD 回调来自 Binder 线程，统一切回主线程再写 Compose 状态
+                mainHandler.post {
+                    val idx = devices.indexOfFirst { it.deviceId == info.deviceId }
+                    if (idx >= 0) devices[idx] = info else devices.add(info)
+                    status = "已发现 ${devices.size} 台设备"
+                }
             },
-            onError = { status = it },
+            onError = { msg -> mainHandler.post { status = msg } },
         )
     }
     DisposableEffect(discovery) {
@@ -236,6 +243,8 @@ fun LanLinkScreen() {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("LANLINK", fontSize = 28.sp, fontWeight = FontWeight.Bold,
                 color = TextColor, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+            Text("v$APP_VERSION", color = Muted, fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace, modifier = Modifier.padding(end = 8.dp))
             Text("全屏模式", color = if (fullscreen) Accent else Muted, fontSize = 13.sp)
             Switch(checked = fullscreen, onCheckedChange = { fullscreen = it })
         }

@@ -65,14 +65,15 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/lanlink-android-debug.apk
+          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n 1)
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/LanLink-${VERSION}-debug.apk"
           ls -lh dist
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: lanlink-android-debug-apk
-          path: dist/lanlink-android-debug.apk
+          path: dist/LanLink-*-debug.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -96,7 +97,7 @@ jobs:
         run: |
           # 发布 Job 未检出代码，显式指定 --repo 以免 gh 依赖当前目录的 git 仓库
           gh release create "${GITHUB_REF_NAME}" \
-            dist/lanlink-android-debug.apk \
+            dist/LanLink-*-debug.apk \
             --repo "${GITHUB_REPOSITORY}" \
             --title "LanLink Android ${GITHUB_REF_NAME}" \
             --generate-notes

@@ -54,7 +54,11 @@ class NsdDiscovery(
 
         override fun onServiceFound(serviceInfo: NsdServiceInfo) {
             if (serviceInfo.serviceType.contains(SERVICE_TYPE, ignoreCase = true)) {
-                nsd.resolveService(serviceInfo, resolveListener)
+                try {
+                    nsd.resolveService(serviceInfo, resolveListener)
+                } catch (_: Exception) {
+                    // 并发 resolve 冲突等异常不应导致进程崩溃
+                }
             }
         }
 
@@ -65,7 +69,12 @@ class NsdDiscovery(
 
     fun start() {
         if (discovering) return
-        nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discoverListener)
+        try {
+            nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discoverListener)
+        } catch (e: Exception) {
+            discovering = false
+            onError("启动局域网发现失败: ${e.message}")
+        }
     }
 
     fun stop() {
@@ -75,6 +84,7 @@ class NsdDiscovery(
     }
 
     companion object {
-        const val SERVICE_TYPE = "_lanlink._udp.local."
+        // Android NSD 使用不带 .local. 的标准服务类型，系统会自动补全 .local. 后缀
+        const val SERVICE_TYPE = "_lanlink._udp."
     }
 }
