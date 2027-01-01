@@ -89,8 +89,10 @@ private data class MediaStartInfo(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!DtlsSrtpChannel.selfTest()) {
-            throw IllegalStateException("加密原语自检失败：AES/SHA/HMAC 与 RFC 向量不一致")
+        // 自检失败不再直接抛异常闪退，改为在界面上明确提示并阻断连接流程
+        val cryptoReady = runCatching { DtlsSrtpChannel.selfTest() }.getOrDefault(false)
+        if (!cryptoReady) {
+            android.util.Log.e("LanLink", "加密原语自检失败：AES-CTR/SHA-1/HMAC 与标准向量不一致")
         }
         WindowCompat.setDecorFitsSystemWindows(window, true)
         setContent {
@@ -98,9 +100,24 @@ class MainActivity : ComponentActivity() {
                 primary = Primary, onPrimary = Bg, secondary = Accent,
                 background = Bg, surface = SurfaceColor, onSurface = TextColor,
             )) {
-                LanLinkScreen()
+                if (cryptoReady) LanLinkScreen() else CryptoErrorScreen()
             }
         }
+    }
+}
+
+@Composable
+private fun CryptoErrorScreen() {
+    Column(
+        modifier = Modifier.fillMaxSize().background(Bg).padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("加密自检未通过", color = Color(0xFFEE7676), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "AES-CTR / SHA-1 / HMAC 标准向量校验失败，已停止进入连接流程以避免使用不安全的加密实现。",
+            color = TextColor, fontSize = 14.sp,
+        )
     }
 }
 

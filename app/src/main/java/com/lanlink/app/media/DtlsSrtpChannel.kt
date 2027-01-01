@@ -168,11 +168,13 @@ class DtlsSrtpChannel(
             return out
         }
 
-        /** 标准向量自检：AES-128 FIPS-197、SHA-1、HMAC-SHA256/1。 */
+        /** 标准向量自检：AES-128-CTR（CTR 首块密钥流等价于 AES_ECB(计数器块)，零明文异或后即 FIPS-197 密文）、SHA-1、HMAC-SHA256/1。 */
         fun selfTest(): Boolean {
+            // CTR 模式下 C = P xor AES_ECB(计数器块)。取零明文、计数器块为 00112233...，
+            // 输出应等于 FIPS-197 单块向量 69c4e0d8...（此前误把该向量当作 ECB 明文并以零 IV 调用，必然自检失败）。
             val aes = Primitives.aes128Ctr(
+                ByteArray(16),
                 Primitives.parseHex("00112233445566778899aabbccddeeff"),
-                Primitives.parseHex("00000000000000000000000000000000"),
                 Primitives.parseHex("000102030405060708090a0b0c0d0e0f"),
             )
             if (Primitives.toHex(aes) != "69c4e0d86a7b0430d8cdb78070b4c55a") return false
