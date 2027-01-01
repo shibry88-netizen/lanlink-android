@@ -78,7 +78,7 @@ private val Accent = Color(0xFFF2A93B)
 private val TextColor = Color(0xFFEDEFF3)
 private val Muted = Color(0xFF9AB0B6)
 private val OkColor = Color(0xFF66D9A0)
-const val APP_VERSION = "1.0.2"
+const val APP_VERSION = "1.0.3"
 
 private data class MediaStartInfo(
     val shared: ByteArray,
@@ -303,11 +303,15 @@ fun LanLinkScreen() {
                     SurfaceView(ctx).apply {
                         holder.addCallback(object : SurfaceHolder.Callback {
                             override fun surfaceCreated(holder: SurfaceHolder) {
-                                val dec = H264Decoder(holder.surface,
-                                    onSizeChanged = { w, h -> videoSize = "${w}×${h}" },
-                                    onError = { e -> status = e })
-                                decoder = dec
-                                startSessionIfReady(pendingMedia, dec)
+                                try {
+                                    val dec = H264Decoder(holder.surface,
+                                        onSizeChanged = { w, h -> videoSize = "${w}×${h}" },
+                                        onError = { e -> status = e })
+                                    decoder = dec
+                                    startSessionIfReady(pendingMedia, dec)
+                                } catch (t: Throwable) {
+                                    status = "解码器初始化失败: ${t.message}"
+                                }
                             }
                             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
                             override fun surfaceDestroyed(holder: SurfaceHolder) {

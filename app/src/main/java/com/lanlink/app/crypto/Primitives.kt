@@ -1,13 +1,8 @@
 package com.lanlink.app.crypto
 
-import java.security.KeyFactory
-import java.security.KeyPair
-import java.security.KeyPairGenerator
 import java.security.MessageDigest
-import java.security.spec.ECGenParameterSpec
-import java.security.spec.X509EncodedKeySpec
+import java.security.SecureRandom
 import javax.crypto.Cipher
-import javax.crypto.KeyAgreement
 import javax.crypto.Mac
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -75,25 +70,12 @@ object Primitives {
     fun toHex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
 }
 
-/** 媒体通道使用的 X25519 临时密钥对（不依赖 SessionCrypto 的派生 PIN 混合）。 */
+/** 媒体通道使用的 X25519 临时密钥对（纯 Kotlin 实现，不依赖平台 JCA XDH 提供者）。 */
 class X25519KeyPair {
-    private val pair: KeyPair = KeyPairGenerator.getInstance("XDH").apply {
-        initialize(ECGenParameterSpec("X25519"))
-    }.generateKeyPair()
+    private val privateKey: ByteArray = ByteArray(32).also { SecureRandom().nextBytes(it) }
 
-    /** 线协议交换原始 32 字节 u 坐标，与 Rust x25519() 输出一致。 */
-    fun rawPublicKey(): ByteArray = pair.public.encoded.takeLast(32).toByteArray()
+    /** 线协议交换原始 32 字节 u 坐标（小端），与 Rust x25519() 输出一致。 */
+    fun rawPublicKey(): ByteArray = X25519.publicKey(privateKey)
 
-    fun rawShared(peerRawPublicKey: ByteArray): ByteArray {
-        require(peerRawPublicKey.size == 32) { "X25519 公钥必须为 32 字节" }
-        val spki = X509_PREFIX + peerRawPublicKey
-        val peer = KeyFactory.getInstance("XDH").generatePublic(X509EncodedKeySpec(spki))
-        val agreement = KeyAgreement.getInstance("XDH").apply { init(pair.private) }
-        agreement.doPhase(peer, true)
-        return agreement.generateSecret()
-    }
-
-    companion object {
-        private val X509_PREFIX = Primitives.parseHex("302a300506032b656e032100")
-    }
+    fun rawShared(peerRawPublicKey: ByteArray): ByteArray = X25519.sharedSecret(privateKey, peerRawPublicKey)
 }

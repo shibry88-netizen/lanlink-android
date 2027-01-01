@@ -1,26 +1,18 @@
 package com.lanlink.app.crypto
 
-import java.security.KeyFactory
-import java.security.KeyPair
-import java.security.KeyPairGenerator
 import java.security.MessageDigest
-import java.security.spec.ECGenParameterSpec
-import java.security.spec.X509EncodedKeySpec
-import javax.crypto.KeyAgreement
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
  * LAN 首次配对：X25519 ECDH + HKDF-SHA256 + 6 位 PIN + 4 位 SAS 短认证码。
- * 依赖 Android 12+ (API 31) 内置 XDH/X25519 实现，无第三方加密库。
+ * 使用纯 Kotlin X25519，不依赖各版本行为不一的平台 XDH 提供者。
  */
 class SessionCrypto {
-    private val keyPair: KeyPair = KeyPairGenerator.getInstance("XDH").apply {
-        initialize(ECGenParameterSpec("X25519"))
-    }.generateKeyPair()
+    private val keyPair = X25519KeyPair()
 
-    /** 以 X.509 SubjectPublicKeyInfo 格式导出临时公钥，发送给被控端。 */
-    fun localPublicKey(): ByteArray = keyPair.public.encoded
+    /** 以原始 32 字节 u 坐标导出临时公钥，发送给被控端。 */
+    fun localPublicKey(): ByteArray = keyPair.rawPublicKey()
 
     data class SessionKeys(
         val pinHash: ByteArray,
@@ -31,11 +23,7 @@ class SessionCrypto {
     /** 由对端公钥、salt 与用户输入的 6 位 PIN 派生会话密钥与 SAS。 */
     fun derive(peerPublicKey: ByteArray, salt: ByteArray, pin: String): SessionKeys {
         require(pin.length == 6 && pin.all { it.isDigit() }) { "PIN 必须为 6 位数字" }
-        val factory = KeyFactory.getInstance("XDH")
-        val peerPublic = factory.generatePublic(X509EncodedKeySpec(peerPublicKey))
-        val agreement = KeyAgreement.getInstance("XDH").apply { init(keyPair.private) }
-        agreement.doPhase(peerPublic, true)
-        val shared = agreement.generateSecret()
+        val shared = keyPair.rawShared(peerPublicKey)
 
         val info = "lanlink-v1-session".toByteArray(Charsets.UTF_8)
         val prk = hkdfExtract(salt, shared + pin.toByteArray(Charsets.UTF_8))
